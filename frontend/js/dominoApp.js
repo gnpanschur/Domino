@@ -846,10 +846,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Bei Fenstergrößen-Änderung Spielfeld & Feuerwerk neu skalieren
+  // Bei Fenstergrößen-Änderung oder Drehung Spielfeld & Feuerwerk neu skalieren
   window.addEventListener('resize', () => {
     if (fireworksState.running) resizeFireworksCanvas();
     if (currentState) renderAll();
+  });
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      if (fireworksState.running) resizeFireworksCanvas();
+      if (currentState) renderAll();
+    }, 120);
   });
 
   // ================= SOCKET LISTENERS =================
