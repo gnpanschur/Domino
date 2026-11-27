@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnRematch = document.getElementById('btn-rematch');
   const btnBackToLobby = document.getElementById('btn-back-to-lobby');
   const waitingHostHint = document.getElementById('result-waiting-host');
+  const fireworksCanvas = document.getElementById('victory-fireworks-canvas');
 
   // Toast für Fehlermeldungen
   const gameToast = document.getElementById('game-toast');
@@ -78,6 +79,354 @@ document.addEventListener('DOMContentLoaded', () => {
     [523, 659, 784, 1046].forEach((f, idx) => {
       setTimeout(() => playTone(f, 0.16, 'triangle', 0.1), idx * 95);
     });
+  }
+
+  function playVictoryFanfare() {
+    // Festliche Fanfare + dezente Feuerwerks-Pops
+    const notes = [
+      { f: 523.25, t: 0, d: 0.16, g: 0.11 },
+      { f: 659.25, t: 110, d: 0.16, g: 0.11 },
+      { f: 783.99, t: 220, d: 0.18, g: 0.12 },
+      { f: 1046.5, t: 340, d: 0.35, g: 0.13 },
+      { f: 783.99, t: 540, d: 0.14, g: 0.1 },
+      { f: 1046.5, t: 680, d: 0.52, g: 0.14 }
+    ];
+    notes.forEach((n) => {
+      setTimeout(() => playTone(n.f, n.d, 'triangle', n.g), n.t);
+    });
+  }
+
+  function playFireworkPop() {
+    if (!soundEnabled) return;
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      if (!audioCtx) audioCtx = new AudioContext();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.16);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2.4);
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(550 + Math.random() * 700, now);
+      filter.Q.setValueAtTime(1.1, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+    } catch (_) {
+      // Audio optional
+    }
+  }
+
+  // ================= GROSSES SIEGES-FEUERWERK =================
+  const fireworksState = {
+    running: false,
+    rafId: null,
+    launchTimer: null,
+    rockets: [],
+    particles: [],
+    width: 0,
+    height: 0,
+    dpr: 1
+  };
+
+  const FIREWORK_PALETTES = [
+    ['#ffd700', '#fff4b8', '#ffae00', '#ffffff'],
+    ['#ff3b5c', '#ff9f1c', '#ffd700', '#fff2a6'],
+    ['#18dcff', '#7efff5', '#ffd700', '#ffffff'],
+    ['#32ff7e', '#b8ff66', '#ffd700', '#fff7cc'],
+    ['#ff4dff', '#ff85d0', '#ffd700', '#ffffff'],
+    ['#ff6b35', '#ffd700', '#fff3a0', '#ff2e63']
+  ];
+
+  function resizeFireworksCanvas() {
+    if (!fireworksCanvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    fireworksState.width = w;
+    fireworksState.height = h;
+    fireworksState.dpr = dpr;
+    fireworksCanvas.width = Math.floor(w * dpr);
+    fireworksCanvas.height = Math.floor(h * dpr);
+  }
+
+  function spawnFireworkBurst(x, y, scale = 1) {
+    const palette = FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
+    const styleRoll = Math.random();
+    const isWillow = styleRoll < 0.28;
+    const isDoubleRing = styleRoll >= 0.28 && styleRoll < 0.55;
+    const count = Math.floor((isDoubleRing ? 72 : 95) * scale);
+
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
+      const baseSpeed = isWillow
+        ? (2.4 + Math.random() * 4.4) * scale
+        : (2.8 + Math.random() * 6.8) * scale;
+      const color = isWillow
+        ? (Math.random() < 0.7 ? '#ffd700' : '#fff4b8')
+        : palette[Math.floor(Math.random() * palette.length)];
+
+      fireworksState.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * baseSpeed,
+        vy: Math.sin(angle) * baseSpeed,
+        drag: isWillow ? 0.962 : 0.955,
+        gravity: isWillow ? 0.085 : 0.06,
+        alpha: 1,
+        decay: isWillow ? (0.008 + Math.random() * 0.008) : (0.011 + Math.random() * 0.012),
+        size: (2.2 + Math.random() * 2.8) * Math.min(scale, 1.3),
+        color,
+        twinkle: Math.random() < 0.5,
+        trail: []
+      });
+    }
+
+    if (isDoubleRing) {
+      const innerColor = '#ffd700';
+      const innerCount = Math.floor(42 * scale);
+      for (let i = 0; i < innerCount; i++) {
+        const angle = (Math.PI * 2 * i) / innerCount;
+        const speed = (2.2 + Math.random() * 1.4) * scale;
+        fireworksState.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          drag: 0.96,
+          gravity: 0.045,
+          alpha: 1,
+          decay: 0.014 + Math.random() * 0.008,
+          size: 2.4,
+          color: innerColor,
+          twinkle: true,
+          trail: []
+        });
+      }
+    }
+
+    // Heller Kernblitz
+    fireworksState.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      drag: 1,
+      gravity: 0,
+      alpha: 0.95,
+      decay: 0.08,
+      size: 26 * scale,
+      color: '#fff8cc',
+      isFlash: true,
+      trail: []
+    });
+
+    if (Math.random() < 0.55) {
+      playFireworkPop();
+    }
+  }
+
+  function launchFireworkRocket(forcedX) {
+    const w = fireworksState.width || window.innerWidth;
+    const h = fireworksState.height || window.innerHeight;
+    const startX = typeof forcedX === 'number' ? forcedX : w * (0.1 + Math.random() * 0.8);
+    const targetY = h * (0.12 + Math.random() * 0.42);
+    const palette = FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
+
+    fireworksState.rockets.push({
+      x: startX,
+      y: h + 10,
+      vx: (Math.random() - 0.5) * 2.6,
+      vy: -(10.5 + Math.random() * 5.0),
+      targetY,
+      color: palette[0],
+      scale: 0.95 + Math.random() * 0.55,
+      trail: []
+    });
+  }
+
+  function renderFireworksFrame() {
+    if (!fireworksState.running || !fireworksCanvas) return;
+    const gameScreen = document.getElementById('game-screen');
+    if (gameScreen && !gameScreen.classList.contains('active')) {
+      stopFireworks();
+      return;
+    }
+    const ctx = fireworksCanvas.getContext('2d');
+    if (!ctx) return;
+
+    const { width, height, dpr } = fireworksState;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Raketen bewegen & zeichnen
+    for (let i = fireworksState.rockets.length - 1; i >= 0; i--) {
+      const r = fireworksState.rockets[i];
+      r.trail.push({ x: r.x, y: r.y });
+      if (r.trail.length > 8) r.trail.shift();
+
+      r.x += r.vx;
+      r.y += r.vy;
+      r.vy += 0.13;
+
+      if (r.trail.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(r.trail[0].x, r.trail[0].y);
+        for (let t = 1; t < r.trail.length; t++) {
+          ctx.lineTo(r.trail[t].x, r.trail[t].y);
+        }
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = 2.6;
+        ctx.globalAlpha = 0.85;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff9d6';
+      ctx.globalAlpha = 1;
+      ctx.fill();
+
+      if (r.y <= r.targetY || r.vy >= -1.2) {
+        spawnFireworkBurst(r.x, r.y, r.scale);
+        fireworksState.rockets.splice(i, 1);
+      }
+    }
+
+    // Partikel bewegen & zeichnen
+    for (let i = fireworksState.particles.length - 1; i >= 0; i--) {
+      const p = fireworksState.particles[i];
+      if (!p.isFlash) {
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > 6) p.trail.shift();
+        p.vx *= p.drag;
+        p.vy *= p.drag;
+        p.vy += p.gravity;
+        p.x += p.vx;
+        p.y += p.vy;
+      }
+
+      p.alpha -= p.decay;
+      if (p.alpha <= 0.01) {
+        fireworksState.particles.splice(i, 1);
+        continue;
+      }
+
+      const flicker = p.twinkle ? (0.6 + Math.random() * 0.4) : 1;
+      const drawAlpha = Math.max(0, Math.min(1, p.alpha * flicker));
+
+      if (p.isFlash) {
+        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
+        grad.addColorStop(0, 'rgba(255, 250, 210, 0.95)');
+        grad.addColorStop(0.5, 'rgba(255, 215, 0, 0.45)');
+        grad.addColorStop(1, 'rgba(255, 165, 0, 0)');
+        ctx.globalAlpha = drawAlpha;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
+      if (p.trail.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(p.trail[0].x, p.trail[0].y);
+        for (let t = 1; t < p.trail.length; t++) {
+          ctx.lineTo(p.trail[t].x, p.trail[t].y);
+        }
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.2, p.size * 0.72);
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = drawAlpha * 0.72;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = drawAlpha;
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    fireworksState.rafId = requestAnimationFrame(renderFireworksFrame);
+  }
+
+  function scheduleNextFireworkSalvo() {
+    if (!fireworksState.running) return;
+    const delay = 360 + Math.random() * 440;
+    fireworksState.launchTimer = setTimeout(() => {
+      if (!fireworksState.running) return;
+      launchFireworkRocket();
+      if (Math.random() < 0.45) {
+        setTimeout(() => {
+          if (fireworksState.running) launchFireworkRocket();
+        }, 120);
+      }
+      scheduleNextFireworkSalvo();
+    }, delay);
+  }
+
+  function startFireworks() {
+    if (!fireworksCanvas || fireworksState.running) return;
+    resizeFireworksCanvas();
+    fireworksState.running = true;
+    fireworksState.rockets = [];
+    fireworksState.particles = [];
+
+    // Großes Eröffnungs-Feuerwerk sofort beim Gewinnen
+    const w = fireworksState.width || window.innerWidth;
+    const h = fireworksState.height || window.innerHeight;
+    spawnFireworkBurst(w * 0.22, h * 0.26, 1.35);
+    spawnFireworkBurst(w * 0.78, h * 0.26, 1.35);
+    setTimeout(() => {
+      if (!fireworksState.running) return;
+      spawnFireworkBurst(w * 0.5, h * 0.18, 1.5);
+    }, 180);
+    setTimeout(() => {
+      if (!fireworksState.running) return;
+      launchFireworkRocket(w * 0.32);
+      launchFireworkRocket(w * 0.68);
+    }, 320);
+
+    scheduleNextFireworkSalvo();
+    fireworksState.rafId = requestAnimationFrame(renderFireworksFrame);
+  }
+
+  function stopFireworks() {
+    fireworksState.running = false;
+    if (fireworksState.rafId) {
+      cancelAnimationFrame(fireworksState.rafId);
+      fireworksState.rafId = null;
+    }
+    if (fireworksState.launchTimer) {
+      clearTimeout(fireworksState.launchTimer);
+      fireworksState.launchTimer = null;
+    }
+    fireworksState.rockets = [];
+    fireworksState.particles = [];
+    if (fireworksCanvas) {
+      const ctx = fireworksCanvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
+    }
   }
 
   function showToast(msg) {
@@ -274,7 +623,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!resultModal) return;
 
     if (state.status !== 'round_over' && state.status !== 'match_over') {
-      resultModal.classList.remove('active');
+      resultModal.classList.remove('active', 'match-victory');
+      resultTitle.classList.remove('result-title-gold-blink');
+      stopFireworks();
       return;
     }
 
@@ -282,13 +633,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!res) return;
 
     resultModal.classList.add('active');
+    const isMatchVictory = !!(res.isMatchOver && !res.isTie && res.winnerName);
+    resultModal.classList.toggle('match-victory', isMatchVictory);
+    resultTitle.classList.toggle('result-title-gold-blink', isMatchVictory);
+
+    if (isMatchVictory) {
+      startFireworks();
+    } else {
+      stopFireworks();
+    }
 
     if (res.isMatchOver) {
       if (res.isTie) {
         resultTitle.textContent = '🤝 Unentschieden!';
         resultSubtitle.textContent = 'Blockade mit gleicher Augenzahl.';
       } else {
-        resultTitle.textContent = `🏆 ${res.winnerName} gewinnt das Match!`;
+        resultTitle.textContent = `🏆 ${res.winnerName} gewinnt das Spiel!`;
         resultSubtitle.textContent = res.reason === 'domino'
           ? `Domino in Runde ${res.roundNumber} (+${res.pointsAwarded} Punkte)`
           : `Blockade gewonnen in Runde ${res.roundNumber} (+${res.pointsAwarded} Punkte)`;
@@ -419,6 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnBackToLobby) {
     btnBackToLobby.addEventListener('click', () => {
+      stopFireworks();
       window.socketClient.returnToLobby((res) => {
         if (res && !res.success && res.message) showToast(res.message);
       });
@@ -485,8 +846,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Bei Fenstergrößen-Änderung Spielfeld neu skalieren
+  // Bei Fenstergrößen-Änderung Spielfeld & Feuerwerk neu skalieren
   window.addEventListener('resize', () => {
+    if (fireworksState.running) resizeFireworksCanvas();
     if (currentState) renderAll();
   });
 
@@ -504,7 +866,14 @@ document.addEventListener('DOMContentLoaded', () => {
       lastActionKey = actionKey;
       if (gameState.lastAction.type === 'play') playTileSound();
       else if (gameState.lastAction.type === 'draw') playDrawSound();
-      else if (gameState.lastAction.type === 'round_over') playWinSound();
+      else if (gameState.lastAction.type === 'round_over') {
+        const res = gameState.lastRoundResult;
+        if (res && res.isMatchOver && !res.isTie) {
+          playVictoryFanfare();
+        } else {
+          playWinSound();
+        }
+      }
     }
 
     if (typeof window.showAppScreen === 'function') {
@@ -528,6 +897,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Öffentliche Schnittstelle für lobbyConfig.js
   window.dominoApp = {
     onGameStarted: () => {
+      stopFireworks();
       selectedTileId = null;
       window.socketClient.requestGameState();
     }
