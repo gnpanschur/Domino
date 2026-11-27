@@ -1,0 +1,23 @@
+{
+  "name": "domino-multiplayer",
+  "version": "1.0.0",
+  "description": "Klassisches Zieh-Domino Multiplayer-Spiel (2-4 Spieler) auf Basis der zentralen Multiplayer-Lobby-Basis",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js"
+  },
+  "keywords": [
+    "domino",
+    "multiplayer",
+    "socket.io",
+    "express",
+    "game"
+  ],
+  "author": "Antigravity",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}

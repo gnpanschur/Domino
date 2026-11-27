@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Domino Multiplayer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/style.css">
+</head>
+<body>
+
+  <!-- Background Animated Glow -->
+  <div class="bg-glow"></div>
+
+  <div id="app" class="app-container">
+
+    <!-- ================= LOGIN / RAUM-ERSTELLEN SCREEN ================= -->
+    <section id="login-screen" class="screen active">
+      <div class="card-glass login-box">
+        <div class="logo-title">
+          <span class="letter">D</span>
+          <span class="letter">O</span>
+          <span class="letter">M</span>
+          <span class="letter">I</span>
+          <span class="letter">N</span>
+          <span class="letter">O</span>
+        </div>
+        <p class="subtitle">Klassisches Zieh-Domino · 2–4 Spieler</p>
+
+        <div class="form-group">
+          <label for="player-name-input">Dein Spielername</label>
+          <input type="text" id="player-name-input" placeholder="z. B. Alex" maxlength="12" autocomplete="off">
+        </div>
+
+        <div class="action-buttons">
+          <button id="btn-create-room" class="btn btn-primary btn-glow">
+            <span class="icon">✨</span> Raum Erstellen
+          </button>
+
+          <div class="divider"><span>ODER</span></div>
+
+          <div class="join-group">
+            <input type="text" id="room-code-input" placeholder="CODE" maxlength="4" style="text-transform: uppercase;">
+            <button id="btn-join-room" class="btn btn-success">Beitreten</button>
+          </div>
+        </div>
+
+        <div id="login-error" class="error-message"></div>
+      </div>
+    </section>
+
+    <!-- ================= LOBBY SCREEN ================= -->
+    <section id="lobby-screen" class="screen">
+      <div class="card-glass lobby-box">
+        <header class="lobby-header">
+          <h2>DOMINO-LOBBY</h2>
+          <div style="display: flex; align-items: center; gap: 0.4rem;">
+            <button class="btn-icon btn-fullscreen-toggle" title="Vollbild umschalten" aria-label="Vollbild umschalten">⛶</button>
+            <button id="btn-share-whatsapp" class="btn-icon btn-whatsapp" title="Raumcode per WhatsApp teilen">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+              </svg>
+            </button>
+            <div class="room-code-badge" id="lobby-room-code-display" title="Klicken zum Kopieren">
+              <span>CODE:</span>
+              <strong id="display-room-code">----</strong>
+              <button id="btn-copy-code" class="btn-icon" title="Code kopieren">📋</button>
+            </div>
+          </div>
+        </header>
+
+        <div class="lobby-content-grid">
+          <div class="players-section">
+            <h3>Spieler im Raum (<span id="player-count">0</span>/<span id="max-players-count">4</span>)</h3>
+            <ul id="players-list" class="players-grid">
+              <!-- Dynamische Player-Karten -->
+            </ul>
+          </div>
+
+          <div class="settings-section">
+            <h3>Spielmodus & Zielpunkte</h3>
+            <div class="score-options-grid">
+              <button type="button" class="score-option-btn" data-score="0">Einzelrunde</button>
+              <button type="button" class="score-option-btn" data-score="50">50 Pkt.</button>
+              <button type="button" class="score-option-btn active" data-score="100">100 Pkt.</button>
+              <button type="button" class="score-option-btn" data-score="150">150 Pkt.</button>
+            </div>
+            <p id="lobby-settings-hint" class="settings-hint">Nur der Host kann den Spielmodus ändern.</p>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <button id="btn-toggle-ready" class="btn btn-secondary">
+            Ready schalten
+          </button>
+          <button id="btn-start-game" class="btn btn-success btn-glow" style="display: none;">
+            Spiel Starten 🚀
+          </button>
+          <button id="btn-leave-lobby" class="btn btn-danger">
+            Verlassen
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOMINO GAME SCREEN ================= -->
+    <section id="game-screen" class="screen">
+      <div class="domino-game-layout">
+
+        <!-- Obere Info- & Spieler-Leiste -->
+        <header class="game-topbar">
+          <div class="topbar-left">
+            <span id="game-round-badge" class="info-pill">Runde 1 · Ziel: 100</span>
+            <span id="game-room-badge" class="info-pill pill-muted">Raum ----</span>
+          </div>
+
+          <div id="game-players-bar" class="game-players-bar">
+            <!-- Dynamische Spieler-Pills -->
+          </div>
+
+          <div class="topbar-right">
+            <button class="btn-icon btn-sm btn-fullscreen-toggle" title="Vollbild umschalten" aria-label="Vollbild umschalten">⛶</button>
+            <button id="btn-toggle-sound" class="btn-icon btn-sm" title="Ton ausschalten">🔊</button>
+            <button id="btn-leave-game" class="btn-icon btn-sm btn-danger-ghost" title="Spiel verlassen">✕</button>
+          </div>
+        </header>
+
+        <!-- Kompakte Status-Zeile -->
+        <div class="game-status-strip">
+          <div id="turn-status-banner" class="turn-banner banner-wait">Warte auf Spielstart…</div>
+          <div id="last-action-text" class="last-action-text"></div>
+        </div>
+
+        <!-- Haupt-Spielfeld (2D Snake Board) -->
+        <main class="board-wrapper">
+          <div id="domino-board-viewport" class="domino-board-viewport">
+            <!-- Dynamisch gerenderte Domino-Kette -->
+          </div>
+        </main>
+
+        <!-- Untere Steuerungs- & Hand-Leiste -->
+        <footer class="game-bottom-dock">
+          <div class="dock-controls">
+            <div class="dock-side dock-left">
+              <button id="btn-draw-tile" class="btn btn-primary btn-dock" disabled>
+                <span>🁣 Talon ziehen</span>
+                <span id="boneyard-count-badge" class="count-badge">0</span>
+              </button>
+              <button id="btn-place-left" class="btn btn-success btn-dock" style="display: none;">
+                ← Links
+              </button>
+            </div>
+            <div class="dock-side dock-right">
+              <button id="btn-place-right" class="btn btn-success btn-dock" style="display: none;">
+                Rechts →
+              </button>
+              <button id="btn-pass-turn" class="btn btn-warning btn-dock" style="display: none;" disabled>
+                Weiter ⏭
+              </button>
+            </div>
+          </div>
+
+          <div id="player-hand" class="player-hand">
+            <!-- Eigene Domino-Steine -->
+          </div>
+        </footer>
+
+      </div>
+
+      <!-- Toast Meldung -->
+      <div id="game-toast" class="game-toast"></div>
+
+      <!-- Runden- / Match-Ergebnis Overlay -->
+      <div id="round-result-modal" class="result-modal-backdrop">
+        <div class="card-glass result-modal-box">
+          <h2 id="result-modal-title">Runde beendet!</h2>
+          <p id="result-modal-subtitle" class="result-subtitle"></p>
+
+          <div id="result-breakdown-list" class="result-breakdown-list">
+            <!-- Dynamische Spieler-Auswertung mit Mini-Steinen -->
+          </div>
+
+          <p id="result-waiting-host" class="waiting-host-hint" style="display: none;"></p>
+
+          <div class="result-modal-actions">
+            <button id="btn-next-round" class="btn btn-success btn-glow" style="display: none;">
+              Nächste Runde 🚀
+            </button>
+            <button id="btn-rematch" class="btn btn-primary btn-glow" style="display: none;">
+              Neues Match 🔄
+            </button>
+            <button id="btn-back-to-lobby" class="btn btn-secondary" style="display: none;">
+              Zurück zur Lobby
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ROTATE DEVICE OVERLAY (FOR MOBILE PORTRAIT) ================= -->
+    <div id="rotate-overlay" class="rotate-overlay">
+      <div class="card-glass rotate-box">
+        <div class="rotate-icon">📱↻</div>
+        <h3>Bitte Querformat nutzen</h3>
+        <p>Dieses Domino-Spiel ist für das <strong>Landscape-Layout</strong> (Querformat) optimiert. Bitte drehe dein Gerät horizontal.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/constants/lobbyEvents.js"></script>
+  <script src="/shared/constants/dominoEvents.js"></script>
+  <script src="js/lobbyConfig.js"></script>
+  <script src="js/socketClient.js"></script>
+  <script src="js/lobbyApp.js"></script>
+  <script src="js/dominoRenderer.js"></script>
+  <script src="js/dominoApp.js"></script>
+</body>
+</html>
