@@ -99,6 +99,7 @@
       let cursorX = isRightBranch ? anchorW / 2 : -anchorW / 2;
       let cursorY = 0;
       let rowProgress = anchorW / 2;
+      let lastTileH = anchorH;
 
       const indices = [];
       if (isRightBranch) {
@@ -149,9 +150,9 @@
           w = SHORT;
           h = LONG;
 
-          // Bündig am Ende der aktuellen Reihe abbiegen
+          // Bündig am Ende der aktuellen Reihe abbiegen (Höhe des Vorgängers beachten, z. B. bei Doppelstein)
           cx = cursorX - dirX * (SHORT / 2);
-          cy = cursorY + turnDirY * (SHORT / 2 + GAP + LONG / 2);
+          cy = cursorY + turnDirY * (lastTileH / 2 + GAP + LONG / 2);
 
           if (isRightBranch) {
             // tile.left ist oben (schließt an Vorgänger an), tile.right ist unten
@@ -184,6 +185,8 @@
           rowProgress += w + GAP;
         }
 
+        lastTileH = h;
+
         placements[idx] = {
           tile,
           x: cx,
@@ -205,7 +208,7 @@
       } else if (rowProgress >= maxRowLength) {
         slotOrientation = 'vertical';
         slotX = cursorX - dirX * (SHORT / 2);
-        slotY = cursorY + turnDirY * (SHORT / 2 + GAP + LONG / 2 + 4);
+        slotY = cursorY + turnDirY * (lastTileH / 2 + GAP + LONG / 2 + 4);
       } else {
         slotOrientation = 'horizontal';
         slotX = cursorX + dirX * (LONG / 2 + GAP + 4);
