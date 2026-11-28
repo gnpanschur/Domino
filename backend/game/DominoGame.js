@@ -276,7 +276,7 @@ class DominoGame {
 
     // Prüfen, ob der Spieler alle Steine abgelegt hat (DOMINO!)
     if (player.hand.length === 0) {
-      const result = this.finishRound('domino', player);
+      const result = this.finishRound('domino', player, tile.id);
       return { success: true, roundEnded: true, result };
     }
 
@@ -380,7 +380,7 @@ class DominoGame {
   /**
    * Wertet das Rundenende aus (Domino oder Blockade) und prüft auf Match-Sieg
    */
-  finishRound(reason, dominoWinner) {
+  finishRound(reason, dominoWinner, winningTileId = null) {
     const pipBreakdown = this.players.map(p => ({
       id: p.id,
       name: p.name,
@@ -422,6 +422,7 @@ class DominoGame {
     this.lastRoundResult = {
       roundNumber: this.roundNumber,
       reason, // 'domino' | 'blocked'
+      winningTileId: reason === 'domino' ? winningTileId : null,
       isTie,
       winnerId: winner && !isTie ? winner.id : null,
       winnerName: winner && !isTie ? winner.name : null,

@@ -35,11 +35,38 @@ document.addEventListener('DOMContentLoaded', () => {
   // Toast für Fehlermeldungen
   const gameToast = document.getElementById('game-toast');
 
+  const WINNING_TILE_DELAY_MS = 3000;
+
   let currentState = null;
   let selectedTileId = null;
   let soundEnabled = true;
   let audioCtx = null;
   let lastActionKey = '';
+  let resultRevealTimer = null;
+  let pendingRevealKey = null;
+  let revealedResultKey = null;
+
+  function clearResultRevealTimer() {
+    if (resultRevealTimer) {
+      clearTimeout(resultRevealTimer);
+      resultRevealTimer = null;
+    }
+    pendingRevealKey = null;
+  }
+
+  function getRoundResultKey(state) {
+    const res = state && state.lastRoundResult;
+    if (!res) return '';
+    return `${state.roundNumber}-${res.reason}-${res.winningTileId || 'none'}`;
+  }
+
+  function playRoundOverSound(res) {
+    if (res && res.isMatchOver && !res.isTie) {
+      playVictoryFanfare();
+    } else {
+      playWinSound();
+    }
+  }
 
   // ================= WEB AUDIO EFFEKTE =================
   function playTone(freq, duration = 0.08, type = 'triangle', gainVal = 0.08) {
@@ -133,11 +160,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // ================= GROSSES SIEGES-FEUERWERK =================
+  // ================= SIEGES- & RUNDEN-FEUERWERK =================
   const fireworksState = {
     running: false,
+    mode: null, // 'small' | 'large'
     rafId: null,
     launchTimer: null,
+    burstTimers: [],
     rockets: [],
     particles: [],
     width: 0,
@@ -385,10 +414,69 @@ document.addEventListener('DOMContentLoaded', () => {
     }, delay);
   }
 
-  function startFireworks() {
-    if (!fireworksCanvas || fireworksState.running) return;
+  function scheduleFireworkTimeout(fn, delay) {
+    const id = setTimeout(() => {
+      fireworksState.burstTimers = fireworksState.burstTimers.filter(t => t !== id);
+      if (fireworksState.running) fn();
+    }, delay);
+    fireworksState.burstTimers.push(id);
+  }
+
+  function startSmallFireworks() {
+    if (!fireworksCanvas) return;
+    stopFireworks();
     resizeFireworksCanvas();
+    fireworksCanvas.classList.add('active');
     fireworksState.running = true;
+    fireworksState.mode = 'small';
+    fireworksState.rockets = [];
+    fireworksState.particles = [];
+
+    const w = fireworksState.width || window.innerWidth;
+    const h = fireworksState.height || window.innerHeight;
+
+    // Zentrum möglichst direkt auf dem gold umrandeten Sieger-Stein
+    let originX = w * 0.5;
+    let originY = h * 0.45;
+    const winningEl = boardViewport && boardViewport.querySelector('.domino-board.winning-tile');
+    if (winningEl) {
+      const r = winningEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        originX = r.left + r.width / 2;
+        originY = r.top + r.height / 2;
+      }
+    }
+
+    const clampX = (x) => Math.max(w * 0.14, Math.min(w * 0.86, x));
+    const clampY = (y) => Math.max(h * 0.16, Math.min(h * 0.72, y));
+
+    // Kleines, festliches Feuerwerk rund um den Sieger-Stein während der 3 Sekunden
+    spawnFireworkBurst(originX, originY, 0.72);
+    scheduleFireworkTimeout(() => {
+      spawnFireworkBurst(clampX(originX - 110), clampY(originY - 55), 0.58);
+    }, 320);
+    scheduleFireworkTimeout(() => {
+      spawnFireworkBurst(clampX(originX + 115), clampY(originY - 45), 0.62);
+    }, 700);
+    scheduleFireworkTimeout(() => {
+      spawnFireworkBurst(clampX(originX + (Math.random() - 0.5) * 140), clampY(originY - 75), 0.66);
+    }, 1250);
+    scheduleFireworkTimeout(() => {
+      spawnFireworkBurst(clampX(originX - 80), clampY(originY + 35), 0.54);
+      spawnFireworkBurst(clampX(originX + 85), clampY(originY + 25), 0.54);
+    }, 1850);
+
+    fireworksState.rafId = requestAnimationFrame(renderFireworksFrame);
+  }
+
+  function startFireworks() {
+    if (!fireworksCanvas) return;
+    if (fireworksState.running && fireworksState.mode === 'large') return;
+    if (fireworksState.running) stopFireworks();
+    resizeFireworksCanvas();
+    fireworksCanvas.classList.add('active');
+    fireworksState.running = true;
+    fireworksState.mode = 'large';
     fireworksState.rockets = [];
     fireworksState.particles = [];
 
@@ -397,12 +485,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const h = fireworksState.height || window.innerHeight;
     spawnFireworkBurst(w * 0.22, h * 0.26, 1.35);
     spawnFireworkBurst(w * 0.78, h * 0.26, 1.35);
-    setTimeout(() => {
-      if (!fireworksState.running) return;
+    scheduleFireworkTimeout(() => {
       spawnFireworkBurst(w * 0.5, h * 0.18, 1.5);
     }, 180);
-    setTimeout(() => {
-      if (!fireworksState.running) return;
+    scheduleFireworkTimeout(() => {
       launchFireworkRocket(w * 0.32);
       launchFireworkRocket(w * 0.68);
     }, 320);
@@ -413,6 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function stopFireworks() {
     fireworksState.running = false;
+    fireworksState.mode = null;
     if (fireworksState.rafId) {
       cancelAnimationFrame(fireworksState.rafId);
       fireworksState.rafId = null;
@@ -421,9 +508,14 @@ document.addEventListener('DOMContentLoaded', () => {
       clearTimeout(fireworksState.launchTimer);
       fireworksState.launchTimer = null;
     }
+    if (fireworksState.burstTimers.length > 0) {
+      fireworksState.burstTimers.forEach((id) => clearTimeout(id));
+      fireworksState.burstTimers = [];
+    }
     fireworksState.rockets = [];
     fireworksState.particles = [];
     if (fireworksCanvas) {
+      fireworksCanvas.classList.remove('active');
       const ctx = fireworksCanvas.getContext('2d');
       if (ctx) ctx.clearRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
     }
@@ -489,9 +581,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Spielfeld rendern
     const lastPlayedId = state.lastAction && state.lastAction.type === 'play' ? state.lastAction.tileId : null;
+    const winningTileId =
+      (state.status === 'round_over' || state.status === 'match_over') &&
+      state.lastRoundResult &&
+      state.lastRoundResult.winningTileId
+        ? state.lastRoundResult.winningTileId
+        : null;
     window.DominoRenderer.renderBoard(boardViewport, state, {
       selectedTile: activeSelection,
       lastPlayedTileId: lastPlayedId,
+      winningTileId,
       onDropSide: (side) => {
         if (!activeSelection) return;
         submitPlayTile(activeSelection.id, side);
@@ -631,6 +730,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const res = state.lastRoundResult;
     if (!res) return;
+
+    // Sieger-Stein erst 3 Sekunden gold umrandet auf dem Brett zeigen, bevor das Ergebnis-Modal erscheint
+    const resultKey = getRoundResultKey(state);
+    if (res.reason === 'domino' && res.winningTileId && revealedResultKey !== resultKey) {
+      resultModal.classList.remove('active', 'match-victory');
+      resultTitle.classList.remove('result-title-gold-blink');
+      return;
+    }
 
     resultModal.classList.add('active');
     const isMatchVictory = !!(res.isMatchOver && !res.isTie && res.winnerName);
@@ -779,6 +886,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnBackToLobby) {
     btnBackToLobby.addEventListener('click', () => {
+      clearResultRevealTimer();
+      revealedResultKey = null;
       stopFireworks();
       window.socketClient.returnToLobby((res) => {
         if (res && !res.success && res.message) showToast(res.message);
@@ -867,18 +976,46 @@ document.addEventListener('DOMContentLoaded', () => {
     const actionKey = gameState.lastAction
       ? `${gameState.roundNumber}-${gameState.board.length}-${gameState.boneyardCount}-${gameState.lastAction.type}-${gameState.lastAction.message}`
       : '';
-
-    if (actionKey && actionKey !== prevKey) {
+    const isNewAction = !!(actionKey && actionKey !== prevKey);
+    if (isNewAction) {
       lastActionKey = actionKey;
-      if (gameState.lastAction.type === 'play') playTileSound();
-      else if (gameState.lastAction.type === 'draw') playDrawSound();
-      else if (gameState.lastAction.type === 'round_over') {
-        const res = gameState.lastRoundResult;
-        if (res && res.isMatchOver && !res.isTie) {
-          playVictoryFanfare();
-        } else {
-          playWinSound();
+    }
+
+    let shouldStartSmallFireworks = false;
+
+    if (gameState.status === 'round_over' || gameState.status === 'match_over') {
+      const res = gameState.lastRoundResult;
+      const resultKey = getRoundResultKey(gameState);
+
+      if (res && res.reason === 'domino' && res.winningTileId) {
+        if (revealedResultKey !== resultKey && pendingRevealKey !== resultKey) {
+          clearResultRevealTimer();
+          pendingRevealKey = resultKey;
+          shouldStartSmallFireworks = true;
+          playTileSound();
+          resultRevealTimer = setTimeout(() => {
+            resultRevealTimer = null;
+            pendingRevealKey = null;
+            revealedResultKey = resultKey;
+            if (currentState && (currentState.status === 'round_over' || currentState.status === 'match_over')) {
+              playRoundOverSound(currentState.lastRoundResult);
+              renderResultModal(currentState);
+            }
+          }, WINNING_TILE_DELAY_MS);
         }
+      } else {
+        clearResultRevealTimer();
+        revealedResultKey = resultKey;
+        if (isNewAction && gameState.lastAction && gameState.lastAction.type === 'round_over') {
+          playRoundOverSound(res);
+        }
+      }
+    } else {
+      clearResultRevealTimer();
+      revealedResultKey = null;
+      if (isNewAction && gameState.lastAction) {
+        if (gameState.lastAction.type === 'play') playTileSound();
+        else if (gameState.lastAction.type === 'draw') playDrawSound();
       }
     }
 
@@ -886,6 +1023,10 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showAppScreen('game');
     }
     renderAll();
+
+    if (shouldStartSmallFireworks) {
+      requestAnimationFrame(() => startSmallFireworks());
+    }
   });
 
   window.socketClient.onGameError((err) => {
@@ -903,6 +1044,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Öffentliche Schnittstelle für lobbyConfig.js
   window.dominoApp = {
     onGameStarted: () => {
+      clearResultRevealTimer();
+      revealedResultKey = null;
       stopFireworks();
       selectedTileId = null;
       window.socketClient.requestGameState();

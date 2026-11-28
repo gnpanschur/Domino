@@ -237,7 +237,8 @@
     const {
       selectedTile = null,
       onDropSide = null,
-      lastPlayedTileId = null
+      lastPlayedTileId = null,
+      winningTileId = null
     } = options;
 
     container.innerHTML = '';
@@ -297,7 +298,9 @@
       });
       el.style.left = `${p.x - p.w / 2}px`;
       el.style.top = `${p.y - p.h / 2}px`;
-      if (lastPlayedTileId && p.tile.id === lastPlayedTileId) {
+      if (winningTileId && p.tile.id === winningTileId) {
+        el.classList.add('winning-tile');
+      } else if (lastPlayedTileId && p.tile.id === lastPlayedTileId) {
         el.classList.add('just-played');
       }
       stage.appendChild(el);
