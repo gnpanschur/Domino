@@ -982,8 +982,8 @@ input[type="text"]:focus {
 }
 
 .domino-hand.unplayable {
-  opacity: 0.48;
-  filter: grayscale(0.2);
+  opacity: 1;
+  filter: none;
 }
 
 /* Mini Tiles (im Ergebnis-Modal) */
