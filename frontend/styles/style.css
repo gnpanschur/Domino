@@ -983,7 +983,7 @@ input[type="text"]:focus {
 
 .domino-hand.unplayable {
   opacity: 1;
-  filter: none;
+  filter: brightness(0.86);
 }
 
 /* Mini Tiles (im Ergebnis-Modal) */
