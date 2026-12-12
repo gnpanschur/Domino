@@ -889,6 +889,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearResultRevealTimer();
       revealedResultKey = null;
       stopFireworks();
+      releaseWakeLock();
       window.socketClient.returnToLobby((res) => {
         if (res && !res.success && res.message) showToast(res.message);
       });
@@ -949,10 +950,97 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnLeaveGame) {
     btnLeaveGame.addEventListener('click', () => {
       if (confirm('Möchtest du das Spiel wirklich verlassen?')) {
+        releaseWakeLock();
         window.socketClient.leaveRoom();
         window.location.href = window.location.pathname;
       }
     });
+  }
+
+  // ================= SCREEN WAKE LOCK (KEIN STANDBY IM SPIEL) =================
+  const gameScreenEl = document.getElementById('game-screen');
+  let wakeLockSentinel = null;
+  let wakeLockWanted = false;
+
+  function isGameScreenActive() {
+    return !!(gameScreenEl && gameScreenEl.classList.contains('active'));
+  }
+
+  async function requestWakeLock() {
+    if (!wakeLockWanted || !isGameScreenActive()) return;
+    if (!('wakeLock' in navigator) || !navigator.wakeLock) return;
+    if (document.visibilityState !== 'visible') return;
+    if (wakeLockSentinel && !wakeLockSentinel.released) return;
+
+    try {
+      const sentinel = await navigator.wakeLock.request('screen');
+      wakeLockSentinel = sentinel;
+      sentinel.addEventListener('release', () => {
+        if (wakeLockSentinel === sentinel) {
+          wakeLockSentinel = null;
+        }
+      });
+    } catch (_) {
+      // Z. B. Energiesparmodus oder Browser verlangt zuerst Nutzerinteraktion
+    }
+  }
+
+  async function releaseWakeLock() {
+    wakeLockWanted = false;
+    if (wakeLockSentinel) {
+      const sentinel = wakeLockSentinel;
+      wakeLockSentinel = null;
+      try {
+        await sentinel.release();
+      } catch (_) {
+        // Bereits freigegeben
+      }
+    }
+  }
+
+  function enableWakeLock() {
+    wakeLockWanted = true;
+    requestWakeLock();
+  }
+
+  // Nach Tab-Wechsel oder Rückkehr aus dem Hintergrund Wake Lock erneut anfordern
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (wakeLockWanted && isGameScreenActive()) {
+        requestWakeLock();
+      } else if (!isGameScreenActive() && wakeLockSentinel) {
+        releaseWakeLock();
+      }
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    if (wakeLockWanted && isGameScreenActive()) {
+      requestWakeLock();
+    }
+  });
+
+  // Fallback: Falls automatischer Request vor Nutzerinteraktion blockiert wurde
+  document.addEventListener('pointerdown', () => {
+    if (wakeLockWanted && isGameScreenActive() && (!wakeLockSentinel || wakeLockSentinel.released)) {
+      requestWakeLock();
+    }
+  }, { passive: true });
+
+  window.addEventListener('pagehide', () => {
+    releaseWakeLock();
+  });
+
+  // Automatisch aktivieren/freigeben, sobald der Spielbildschirm ein- oder ausgeblendet wird
+  if (gameScreenEl && typeof MutationObserver !== 'undefined') {
+    const screenObserver = new MutationObserver(() => {
+      if (isGameScreenActive()) {
+        enableWakeLock();
+      } else {
+        releaseWakeLock();
+      }
+    });
+    screenObserver.observe(gameScreenEl, { attributes: true, attributeFilter: ['class'] });
   }
 
   // Bei Fenstergrößen-Änderung oder Drehung Spielfeld & Feuerwerk neu skalieren
@@ -1022,6 +1110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof window.showAppScreen === 'function') {
       window.showAppScreen('game');
     }
+    enableWakeLock();
     renderAll();
 
     if (shouldStartSmallFireworks) {
@@ -1048,6 +1137,7 @@ document.addEventListener('DOMContentLoaded', () => {
       revealedResultKey = null;
       stopFireworks();
       selectedTileId = null;
+      enableWakeLock();
       window.socketClient.requestGameState();
     }
   };
