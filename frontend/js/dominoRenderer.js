@@ -270,8 +270,8 @@
     // Responsives Umbruch-Limit abhängig von Container-Breite & Hoch-/Querformat
     const rect = container.getBoundingClientRect();
     const isNarrowPortrait = rect.height > rect.width && rect.width < 520;
-    const isPortrait = rect.width < 600;
-    const maxRowLen = isNarrowPortrait ? 185 : (isPortrait ? 260 : 440);
+    const isPortrait = rect.height > rect.width || rect.width < 600;
+    const maxRowLen = isNarrowPortrait ? 110 : (isPortrait ? 155 : 440);
 
     const { placements, leftSlot, rightSlot } = computeBoardLayout(
       state.board,
